@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MIYAKO BATTLE ONLINE</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        body { margin: 0; padding: 0; background-color: #111; color: #eee; font-family: sans-serif; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #gameContainer { position: relative; width: 900px; height: 650px; box-shadow: 0 0 60px #000; background-color: #222; border: 4px solid #444; }
+        canvas { background-color: transparent; display: block; position: absolute; top: 0; left: 0; z-index: 2; cursor: crosshair; }
+        #inkCanvas { background-color: #1a1a1a; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        /* UI */
+        #uiLayer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        #topBar { position: absolute; top: 15px; width: 100%; display: flex; justify-content: center; align-items: center; }
+        #timerDisplay { font-size: 32px; color: #ffff00; font-family: 'Impact'; background: rgba(0,0,0,0.8); padding: 5px 25px; border-radius: 20px; border: 2px solid #00ffff; min-width: 90px; text-align: center; }
+        .scoreDisplay { font-size: 38px; margin: 0 50px; font-weight: bold; font-family: 'Impact'; }
+        #p1Score { color: #00aaff; } #p2Score { color: #ff4400; } 
+        #skillBar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; }
+        .skillIcon { width: 60px; height: 60px; background: rgba(0,0,0,0.9); border: 2px solid #00ffff; display: flex; justify-content: center; align-items: center; font-size: 24px; font-weight: bold; position: relative; border-radius: 12px; }
+        .cdOverlay { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(255, 0, 0, 0.6); height: 0%; border-radius: 10px; }
+
+        /* Screens */
+        .screenOverlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 30; }
+        #titleScreen h1 { font-size: 70px; font-family: 'Impact'; background: linear-gradient(to right, #00aaff, #ff4400); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 20px; }
+        
+        .panel { background: rgba(255,255,255,0.05); padding: 20px; border-radius: 15px; border: 1px solid #444; text-align: center; pointer-events: auto; }
+        input { padding: 10px; border-radius: 5px; border: none; width: 120px; font-size: 18px; text-align: center; }
+        .btn { padding: 10px 20px; cursor: pointer; border: none; border-radius: 5px; font-weight: bold; transition: 0.2s; background: #00aaff; color: white; }
+        .btn:hover { transform: scale(1.05); opacity: 0.9; }
+
+        .charGrid { display: flex; gap: 15px; margin-top: 20px; pointer-events: auto; }
+        .charCard { background: #2a2a2a; border: 3px solid #444; padding: 10px; border-radius: 15px; width: 140px; text-align: center; cursor: pointer; }
+        .charCard.selected { border-color: #00ffff; background: #333; }
+        
+        #respawnScreen { display: none; background: rgba(200,0,0,0.6); z-index: 20; }
+        #respawnScreen h2 { font-size: 100px; color: #fff; font-family: 'Impact'; margin: 0; }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="inkCanvas" width="900" height="650"></canvas>
+    <canvas id="gameCanvas" width="900" height="650"></canvas>
+    
+    <div id="uiLayer">
+        <div id="topBar">
+            <div id="p1Score" class="scoreDisplay">0%</div>
+            <div id="timerDisplay">60.0</div>
+            <div id="p2Score" class="scoreDisplay">0%</div>
+        </div>
+        <div id="skillBar">
+            <div class="skillIcon">Q<div class="cdOverlay" id="cdQ"></div></div>
+            <div class="skillIcon">W<div class="cdOverlay" id="cdW"></div></div>
+            <div class="skillIcon">E<div class="cdOverlay" id="cdE"></div></div>
+        </div>
+    </div>
+
+    <div id="titleScreen" class="screenOverlay">
+        <h1>MIYAKO BATTLE</h1>
+        <div class="panel">
+            <p id="statusMsg" style="color:#0f4; font-weight:bold;">ID生成中...</p>
+            <div style="margin-bottom:15px;">
+                あなたのID: <span id="myIdDisplay" style="color:#ff0; font-family:Impact; font-size:24px;">----</span>
+                <button class="btn" id="btnCopy" style="padding:5px 10px; font-size:12px; margin-left:10px;">IDコピー</button>
+            </div>
+            <div>
+                <input type="text" id="joinIdInput" placeholder="相手のID">
+                <button class="btn" id="btnJoin" style="background:#ff4400;">対戦を申し込む</button>
+            </div>
+        </div>
+        <div class="charGrid">
+            <div class="charCard selected" id="btnYouhei"><b style="color:#00aaff;">YOUHEI</b><br><small>SPEED</small></div>
+            <div class="charCard" id="btnMukkun"><b style="color:#0f4;">MUKKUN</b><br><small>BOMBER</small></div>
+            <div class="charCard" id="btnZaitts"><b style="color:#f80;">ZAITTS</b><br><small>SNIPER</small></div>
+        </div>
+    </div>
+
+    <div id="respawnScreen" class="screenOverlay">
+        <h2>K.O.</h2>
+        <div id="respawnTimer" style="font-size:40px;">5.0</div>
+    </div>
+
+    <div id="gameOverScreen" class="screenOverlay" style="display:none;">
+        <h1 id="winLabel" style="font-size:60px;">FINISH!</h1>
+        <div id="finalScores" style="font-size:32px; margin-bottom:30px;">0% vs 0%</div>
+        <button onclick="location.reload()" class="btn">タイトルへ戻る</button>
+    </div>
+</div>
+
+<script>
+/** * MIYAKO BATTLE v15 - GitHub & Online Optimized
+ * すべての要素（ZAITTS修正、右側固定、KO画面、ステージ）を維持
+ */
+const GRID = 5, CW = 900, CH = 650;
+const ROWS = CH/GRID, COLS = CW/GRID;
+const COLORS = { 0:'#1a1a1a', 1:'#00aaff', '1d':'#004488', '1glow':'#aaffff', 2:'#ff4400', '2d':'#882200', '2glow':'#ffccaa', wall:'#555', sz:'#00ff4411' };
+
+let gameState = 'TITLE', gameTime = 60, lastT = performance.now();
+let inkGrid = Array.from({length:ROWS}, () => new Uint8Array(COLS));
+let player, other, projectiles = [], walls = [], speedZones = [];
+let mouse = {x:0, y:0, down:false}, myTeam = 1, isOnline = false, conn = null, charType = 'youhei';
+
+const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+const inkCanvas = document.getElementById('inkCanvas'), inkCtx = inkCanvas.getContext('2d');
+
+// --- P2P Networking (Unique Prefix to avoid collisions) ---
+const prefix = "miyako-";
+const randomId = Math.floor(1000 + Math.random() * 8999).toString();
+const peer = new Peer(prefix + randomId);
+
+peer.on('open', (id) => {
+    const displayId = id.replace(prefix, "");
+    document.getElementById('myIdDisplay').innerText = displayId;
+    document.getElementById('statusMsg').innerText = "通信準備完了！";
+});
+
+peer.on('error', () => { location.reload(); }); // 重複エラー等はリロードで対応
+
+peer.on('connection', (c) => {
+    conn = c; myTeam = 1; setupConn();
+    initGame();
+});
+
+function setupConn() {
+    isOnline = true;
+    conn.on('data', (data) => {
+        if(data.type === 'sync') {
+            other.x = data.x; other.y = data.y; other.ang = data.ang;
+            other.hp = data.hp; other.isKO = data.isKO; other.type = data.t;
+        } else if(data.type === 'shoot') {
+            projectiles.push(new Projectile(data.x, data.y, data.ang, 600, data.r, data.team, data.range, data.bounce));
+        } else if(data.type === 'paint') {
+            paint(data.x, data.y, data.r, data.team, false);
+        }
+    });
+}
+
+document.getElementById('btnCopy').onclick = () => {
+    navigator.clipboard.writeText(document.getElementById('myIdDisplay').innerText);
+    alert("IDをコピーしました！相手に伝えてください。");
+};
+
+document.getElementById('btnJoin').onclick = () => {
+    const target = document.getElementById('joinIdInput').value;
+    if(!target) return;
+    conn = peer.connect(prefix + target);
+    myTeam = 2; setupConn();
+    initGame();
+};
+
+// --- Game Engine ---
+function getDist(x1,y1,x2,y2) { return Math.sqrt((x2-x1)**2+(y2-y1)**2); }
+function rectHit(cx, cy, cr, r) {
+    let tx = Math.max(r.x, Math.min(cx, r.x + r.w)), ty = Math.max(r.y, Math.min(cy, r.y + r.h));
+    return getDist(cx, cy, tx, ty) <= cr;
+}
+
+function paint(x, y, r, team, send = true) {
+    let sC = Math.max(0, Math.floor((x-r)/GRID)), eC = Math.min(COLS-1, Math.floor((x+r)/GRID));
+    let sR = Math.max(0, Math.floor((y-r)/GRID)), eR = Math.min(ROWS-1, Math.floor((y+r)/GRID));
+    inkCtx.fillStyle = COLORS[team + 'd'];
+    for (let i = sR; i <= eR; i++) {
+        for (let j = sC; j <= eC; j++) {
+            if (inkGrid[i][j] !== team && (j*GRID-x)**2 + (i*GRID-y)**2 < r**2) {
+                if (walls.some(w => j>=w.x/GRID && j<(w.x+w.w)/GRID && i>=w.y/GRID && i<(w.y+w.h)/GRID)) continue;
+                inkGrid[i][j] = team; inkCtx.fillRect(j*GRID, i*GRID, GRID, GRID);
+            }
+        }
+    }
+    if(isOnline && send && conn) conn.send({type:'paint', x, y, r, team});
+}
+
+class Projectile {
+    constructor(x, y, ang, spd, r, team, range, bounce=false) {
+        this.x=x; this.y=y; this.r=r; this.team=team; this.range=range; this.dist=0;
+        this.dx=Math.cos(ang)*spd; this.dy=Math.sin(ang)*spd; this.dead=false; this.bounce=bounce;
+    }
+    update(dt) {
+        this.x+=this.dx*dt; this.y+=this.dy*dt; this.dist+=getDist(0,0,this.dx*dt,this.dy*dt);
+        paint(this.x, this.y, this.r*2.5, this.team, this.team === myTeam);
+        if (this.dist > this.range || this.x<0 || this.x>CW || this.y<0 || this.y>CH) this.dead=true;
+        for(let w of walls) if(rectHit(this.x, this.y, this.r, w)) {
+            if(this.bounce) {
+                if(this.x < w.x || this.x > w.x+w.w) this.dx*=-1; else this.dy*=-1;
+                this.dist -= 60;
+            } else this.dead=true;
+        }
+    }
+    draw() { 
+        ctx.fillStyle=this.bounce ? COLORS[this.team+'glow'] : COLORS[this.team]; 
+        ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,Math.PI*2); ctx.fill(); 
+    }
+}
+
+class Player {
+    constructor(x, y, team, type, isMe) {
+        this.x=x; this.y=y; this.team=team; this.type=type; this.isMe=isMe;
+        this.hp=100; this.ang=0; this.fireT=0; this.isKO=false; this.koT=0;
+        this.skills = { Q:{cd:5,c:0}, W:{cd:8,c:0}, E:{cd:12,c:0} };
+        this.spawn = {x, y};
+    }
+    update(dt) {
+        if(this.isKO) {
+            this.koT-=dt; if(this.isMe) document.getElementById('respawnTimer').innerText=this.koT.toFixed(1);
+            if(this.koT<=0) { this.isKO=false; this.hp=100; this.x=this.spawn.x; this.y=this.spawn.y; if(this.isMe) document.getElementById('respawnScreen').style.display='none'; }
+            return;
+        }
+        if(!this.isMe) return;
+
+        for(let s in this.skills) if(this.skills[s].c>0) this.skills[s].c-=dt;
+        if(this.fireT>0) this.fireT-=dt;
+
+        if(mouse.down) {
+            this.ang = Math.atan2(mouse.y-this.y, mouse.x-this.x);
+            if(getDist(this.x,this.y,mouse.x,mouse.y)>20) this.move(dt, this.ang);
+            if(this.fireT<=0) this.shoot();
+        }
+        if(isOnline && conn) conn.send({type:'sync', x:this.x, y:this.y, ang:this.ang, hp:this.hp, isKO:this.isKO, t:this.type});
+    }
+    move(dt, ang) {
+        let s = (this.type==='youhei'?270:200);
+        let gY = Math.floor(this.y/GRID), gX = Math.floor(this.x/GRID);
+        if(inkGrid[gY] && inkGrid[gY][gX]===this.team) s*=1.4; else if(inkGrid[gY] && inkGrid[gY][gX]!==0) s*=0.6;
+        if(speedZones.some(sz => rectHit(this.x, this.y, 20, sz))) s*=1.6;
+        let nx = this.x+Math.cos(ang)*s*dt, ny = this.y+Math.sin(ang)*s*dt;
+        if(!walls.some(w => rectHit(nx, ny, 24, w))) { this.x=nx; this.y=ny; paint(this.x,this.y,25,this.team); }
+    }
+    shoot(p = null) {
+        this.fireT = (this.type==='zaitts'?0.4:0.18);
+        const d = p || {x:this.x, y:this.y, ang:this.ang, r:this.type==='zaitts'?10:11, team:this.team, range:this.type==='zaitts'?800:400, bounce:false};
+        projectiles.push(new Projectile(d.x, d.y, d.ang, 600, d.r, d.team, d.range, d.bounce));
+        if(isOnline && !p && conn) conn.send({type:'shoot', ...d});
+    }
+    useSkill(k) {
+        if(this.skills[k].c>0 || this.isKO) return;
+        this.skills[k].c = this.skills[k].cd;
+        if(this.type === 'youhei') {
+            if(k==='Q') { this.x+=Math.cos(this.ang)*200; this.y+=Math.sin(this.ang)*200; paint(this.x,this.y,80,this.team); }
+            if(k==='E') for(let a=0;a<6.28;a+=0.4) this.shoot({x:this.x,y:this.y,ang:a,r:15,team:this.team,range:400,bounce:false});
+        } else if(this.type === 'mukkun') {
+            if(k==='Q') paint(this.x,this.y,200,this.team);
+            if(k==='E') paint(this.x,this.y,300,this.team);
+        } else if(this.type === 'zaitts') {
+            if(k==='E') this.shoot({x:this.x,y:this.y,ang:this.ang,r:18,team:this.team,range:1000,bounce:true});
+        }
+    }
+    draw() {
+        if(this.isKO) return;
+        ctx.lineWidth=4; ctx.strokeStyle='#fff'; ctx.fillStyle=COLORS[this.team];
+        ctx.beginPath(); ctx.arc(this.x,this.y,24,0,Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle='red'; ctx.fillRect(this.x-25,this.y-40,50,6);
+        ctx.fillStyle='lime'; ctx.fillRect(this.x-25,this.y-40,50*(this.hp/100),6);
+    }
+}
+
+function initGame() {
+    walls = [{x:0,y:0,w:900,h:15}, {x:0,y:635,w:900,h:15}, {x:0,y:0,w:15,h:650}, {x:885,y:0,w:15,h:650}, {x:425,y:285,w:50,h:80}];
+    speedZones = [{x:380,y:50,w:140,h:120}, {x:380,y:480,w:140,h:120}];
+    
+    // 配置：ホスト（TEAM1）は左、ゲスト（TEAM2）は右
+    player = new Player(myTeam===1?60:840, 325, myTeam, charType, true);
+    other = new Player(myTeam===1?840:60, 325, myTeam===1?2:1, 'youhei', false);
+    
+    inkCtx.fillStyle=COLORS[0]; inkCtx.fillRect(0,0,CW,CH);
+    gameState='PLAYING'; document.getElementById('titleScreen').style.display='none'; requestAnimationFrame(loop);
+}
+
+function loop(t) {
+    let dt=(t-lastT)/1000; lastT=t;
+    if(gameState==='PLAYING') {
+        gameTime-=dt; if(gameTime<=0) { gameState='OVER'; finalize(); }
+        ctx.clearRect(0,0,CW,CH);
+        speedZones.forEach(sz => { ctx.fillStyle=COLORS.sz; ctx.fillRect(sz.x,sz.y,sz.w,sz.h); });
+        walls.forEach(w => { ctx.fillStyle=COLORS.wall; ctx.fillRect(w.x,w.y,w.w,w.h); });
+        
+        [player, other].forEach(e => {
+            e.update(dt); e.draw();
+            projectiles.forEach(p => {
+                if(p.team!==e.team && !e.isKO && getDist(p.x,p.y,e.x,e.y)<28) {
+                    if(e.isMe) { e.hp-=15; if(e.hp<=0) { e.isKO=true; e.koT=5; document.getElementById('respawnScreen').style.display='flex'; } }
+                    p.dead=true; 
+                }
+            });
+        });
+        projectiles = projectiles.filter(p => !p.dead); projectiles.forEach(p => { p.update(dt); p.draw(); });
+        
+        let b=0, o=0;
+        for(let r=0; r<ROWS; r++) for(let c=0; c<COLS; c++) { if(inkGrid[r][c]===1) b++; else if(inkGrid[r][c]===2) o++; }
+        document.getElementById('p1Score').innerText = (b/(ROWS*COLS)*100).toFixed(1)+'%';
+        document.getElementById('p2Score').innerText = (o/(ROWS*COLS)*100).toFixed(1)+'%';
+        document.getElementById('timerDisplay').innerText = Math.max(0, gameTime).toFixed(1);
+        ['Q','W','E'].forEach(k => document.getElementById('cd'+k).style.height = (player.skills[k].c/player.skills[k].cd*100)+'%');
+        requestAnimationFrame(loop);
+    }
+}
+
+function finalize() {
+    document.getElementById('gameOverScreen').style.display='flex';
+    let s1 = parseFloat(document.getElementById('p1Score').innerText);
+    let s2 = parseFloat(document.getElementById('p2Score').innerText);
+    document.getElementById('winLabel').innerText = s1 > s2 ? "BLUE WIN!" : "ORANGE WIN!";
+    document.getElementById('finalScores').innerText = `BLUE: ${s1}% vs ORANGE: ${s2}%`;
+}
+
+window.addEventListener('mousedown', () => mouse.down=true); window.addEventListener('mouseup', () => mouse.down=false);
+window.addEventListener('mousemove', e => { let r=canvas.getBoundingClientRect(); mouse.x=e.clientX-r.left; mouse.y=e.clientY-r.top; });
+window.addEventListener('keydown', e => { let k=e.key.toUpperCase(); if(player && player.skills[k]) player.useSkill(k); });
+document.querySelectorAll('.charCard').forEach(card => {
+    card.onclick = () => {
+        charType = card.id.replace('btn','').toLowerCase();
+        document.querySelectorAll('.charCard').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+    };
+});
+</script>
+</body>
+</html>
